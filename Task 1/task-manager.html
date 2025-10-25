@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Manager</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; }
+        .task-list { max-height: 400px; overflow-y: auto; }
+        .card { box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075); }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const TaskManager = () => {
+            const [tasks, setTasks] = useState([]);
+            const [newTask, setNewTask] = useState("");
+            const [loading, setLoading] = useState(true);
+            const [error, setError] = useState(null);
+
+            useEffect(() => {
+                loadTasks();
+            }, []);
+
+            const loadTasks = async () => {
+                try {
+                    setLoading(true);
+                    setError(null);
+                    const response = await axios.get("http://localhost:5000/api/tasks");
+                    setTasks(response.data);
+                } catch (error) {
+                    console.error("Error loading tasks:", error);
+                    setError("Failed to load tasks. Please check if the backend is running.");
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const addTask = async () => {
+                if (!newTask.trim()) return;
+                
+                try {
+                    const response = await axios.post("http://localhost:5000/api/tasks", {
+                        description: newTask.trim()
+                    });
+                    setTasks([...tasks, response.data]);
+                    setNewTask("");
+                } catch (error) {
+                    console.error("Error adding task:", error);
+                    alert("Failed to create task. Please try again.");
+                }
+            };
+
+            const toggleTask = async (task) => {
+                try {
+                    const updatedTask = { ...task, isCompleted: !task.isCompleted };
+                    await axios.put(`http://localhost:5000/api/tasks/${task.id}`, updatedTask);
+                    setTasks(tasks.map(t => t.id === task.id ? updatedTask : t));
+                } catch (error) {
+                    console.error("Error updating task:", error);
+                    alert("Failed to update task. Please try again.");
+                }
+            };
+
+            const deleteTask = async (taskId) => {
+                if (!window.confirm("Are you sure you want to delete this task?")) return;
+                
+                try {
+                    await axios.delete(`http://localhost:5000/api/tasks/${taskId}`);
+                    setTasks(tasks.filter(t => t.id !== taskId));
+                } catch (error) {
+                    console.error("Error deleting task:", error);
+                    alert("Failed to delete task. Please try again.");
+                }
+            };
+
+            const handleKeyPress = (e) => {
+                if (e.key === 'Enter') {
+                    addTask();
+                }
+            };
+
+            if (loading) {
+                return (
+                    <div className="container mt-5">
+                        <div className="row justify-content-center">
+                            <div className="col-md-8">
+                                <div className="text-center">
+                                    <div className="spinner-border" role="status">
+                                        <span className="visually-hidden">Loading...</span>
+                                    </div>
+                                    <p className="mt-2">Loading tasks...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="container mt-5">
+                    <div className="row justify-content-center">
+                        <div className="col-md-8">
+                            <div className="card">
+                                <div className="card-header">
+                                    <h1 className="h3 mb-0">Task Manager</h1>
+                                </div>
+                                <div className="card-body">
+                                    {error && (
+                                        <div className="alert alert-danger" role="alert">
+                                            {error}
+                                            <button
+                                                className="btn btn-sm btn-outline-danger ms-2"
+                                                onClick={loadTasks}
+                                            >
+                                                Retry
+                                            </button>
+                                        </div>
+                                    )}
+                                    
+                                    <div className="input-group mb-4">
+                                        <input
+                                            type="text"
+                                            className="form-control"
+                                            placeholder="Enter task description..."
+                                            value={newTask}
+                                            onChange={(e) => setNewTask(e.target.value)}
+                                            onKeyPress={handleKeyPress}
+                                        />
+                                        <button
+                                            className="btn btn-primary"
+                                            onClick={addTask}
+                                            disabled={!newTask.trim()}
+                                        >
+                                            Add Task
+                                        </button>
+                                    </div>
+                                    
+                                    <div className="mb-3">
+                                        <h5>Tasks ({tasks.length})</h5>
+                                    </div>
+                                    
+                                    {tasks.length === 0 ? (
+                                        <div className="text-center text-muted py-4">
+                                            <p>No tasks yet. Add one above to get started!</p>
+                                        </div>
+                                    ) : (
+                                        <div className="task-list">
+                                            {tasks.map(task => (
+                                                <div key={task.id} className={`card mb-2 ${task.isCompleted ? "bg-light" : ""}`}>
+                                                    <div className="card-body d-flex align-items-center">
+                                                        <div className="form-check me-3">
+                                                            <input
+                                                                className="form-check-input"
+                                                                type="checkbox"
+                                                                checked={task.isCompleted}
+                                                                onChange={() => toggleTask(task)}
+                                                            />
+                                                        </div>
+                                                        <div className="flex-grow-1">
+                                                            <span className={task.isCompleted ? "text-decoration-line-through text-muted" : ""}>
+                                                                {task.description}
+                                                            </span>
+                                                        </div>
+                                                        <button
+                                                            className="btn btn-outline-danger btn-sm"
+                                                            onClick={() => deleteTask(task.id)}
+                                                        >
+                                                            Delete
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        ReactDOM.render(<TaskManager />, document.getElementById("root"));
+    </script>
+</body>
+</html>
